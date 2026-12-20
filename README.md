@@ -104,7 +104,3 @@ been tested in this simulator only; the ST code hasn't been through a PLC compil
 
 A small HMI screen in OpenPLC or CODESYS Visualization, a second filling head to double the output,
 and a ladder version of the same program to compare the two.
-
----
-*This is a study project. I wrote it together with Claude, an AI assistant, and I'm using it to learn how
-each part works.*

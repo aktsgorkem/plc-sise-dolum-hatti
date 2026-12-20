@@ -104,7 +104,3 @@ mantık sadece bu simülatörde test edildi; ST kodu henüz bir PLC derleyicisin
 
 OpenPLC ya da CODESYS Visualization ile küçük bir HMI ekranı, üretimi ikiye katlamak için ikinci bir dolum kafası
 ve iki yaklaşımı karşılaştırmak için aynı programın ladder versiyonu.
-
----
-*Bu bir öğrenme projesi. Claude adlı yapay zekâ asistanıyla birlikte yazdım ve her parçanın nasıl çalıştığını
-öğrenmek için kullanıyorum.*
