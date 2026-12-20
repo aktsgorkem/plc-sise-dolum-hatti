@@ -1,28 +1,29 @@
-# ST Kodunu PLC Ortamına Yükleme
+# Loading the ST Code into a PLC Environment
 
-## OpenPLC Editor (ücretsiz)
+## OpenPLC Editor (free)
 
-1. OpenPLC Editor'ü kur ve **File → New Project** ile boş proje aç.
-2. Sol panelde **Add → Function Block**, adı `FB_Silindir`, dili **ST** seç. `st/FB_Silindir.st`
-   içindeki değişkenleri değişken tablosuna, gövdeyi (VAR bloklarından sonraki kısım) kod alanına yapıştır.
-3. Aynısını `DolumHatti` için **Program** olarak yap.
-4. Değişken tablosunda `VAR_INPUT` / `VAR_OUTPUT` olanlara **Location** sütununa adreslerini yaz
-   (`%IX0.0` gibi, `docs/io-listesi.md`'de).
-5. **Resource / Configuration** kısmında görev (task) süresini 10 ms yap ve programı ona bağla.
-6. Simülasyonu başlat, değişkenleri sağ tıklayıp **Force** ile değiştirerek sensörleri taklit et.
+1. Install OpenPLC Editor and create an empty project with **File → New Project**.
+2. In the left panel choose **Add → Function Block**, name it `FB_Cylinder` and pick **ST** as the language.
+   Paste the variables from `st/FB_Cylinder.st` into the variable table and the body (everything after the
+   VAR blocks) into the code area.
+3. Do the same for `FillingLine`, as a **Program**.
+4. In the variable table, fill in the **Location** column for every `VAR_INPUT` / `VAR_OUTPUT`
+   (like `%IX0.0`, listed in `docs/io-list.md`).
+5. Under **Resource / Configuration**, set the task interval to 10 ms and attach the program to it.
+6. Start the simulation and right-click variables to **Force** them, which stands in for the sensors.
 
 ## CODESYS
 
-1. Yeni **Standard Project**, cihaz olarak **CODESYS Control Win V3** seç.
-2. `PLC_PRG` yerine `DolumHatti` adında bir POU (Program, ST) ekle, `FB_Silindir`'i Function Block olarak ekle.
-3. Kodları yapıştır. **Task Configuration → MainTask**'a `DolumHatti`'yı ekle, aralığı `T#10MS` yap.
-4. **Online → Simulation** işaretle, **Login** ve **Start**. Watch penceresinden girişleri değiştir.
+1. New **Standard Project**, with **CODESYS Control Win V3** as the device.
+2. Instead of `PLC_PRG`, add a POU called `FillingLine` (Program, ST), and add `FB_Cylinder` as a Function Block.
+3. Paste the code. Add `FillingLine` to **Task Configuration → MainTask** and set the interval to `T#10MS`.
+4. Tick **Online → Simulation**, then **Login** and **Start**. Change inputs from the Watch window.
 
-## Olası derleme farkları
+## Possible compiler differences
 
-- `VAR CONSTANT` desteklenmiyorsa normal `VAR` yap.
-- Bazı ortamlar `TIME` karşılaştırmasında `tAdim.ET >= T#500ms` yerine `TIME_TO_DINT` dönüşümü ister.
-- CODESYS'te `CTU` girişi `RESET`, bazı eski sürümlerde `R` adındadır.
-- `VAR_INPUT` / `VAR_OUTPUT` olarak tanımlanan program değişkenleri bazı ortamlarda doğrudan
-  adreslenemez; o durumda bunları `VAR` içine alıp `AT %IX0.0` ile adresle:
+- If `VAR CONSTANT` isn't supported, make it a normal `VAR`.
+- Some environments want a `TIME_TO_DINT` conversion instead of comparing `tStep.ET >= T#500ms` directly.
+- In CODESYS the `CTU` input is called `RESET`; in some older versions it's `R`.
+- Some environments don't let you address program variables declared as `VAR_INPUT` / `VAR_OUTPUT`
+  directly. In that case move them into `VAR` and address them with `AT %IX0.0`:
   `BTN_START AT %IX0.0 : BOOL;`

@@ -1,1 +1,1 @@
-"""Şişe dolum hattı için PLC + tesis simülatörü."""
+"""PLC + plant simulator for the bottle filling line."""

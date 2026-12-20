@@ -1,106 +1,110 @@
-# PLC Şişe Dolum Hattı
+# PLC Bottle Filling Line
 
-Bir şişeyi konveyörle getirip **dolduran, kapağını kapatan, koliye aktaran ve sayan** otomatik
-üretim hattının PLC programı. IEC 61131-3 **Structured Text (ST)** ile yazıldı; aynı mantık
-bilgisayarda canlı izleyebileceğin bir **Python simülatörüyle** birlikte geliyor.
-PLC'n veya lisanslı yazılımın olmasa bile hattı çalıştırıp arızaları deneyebilirsin.
+*[Türkçe](README.tr.md)*
+
+A PLC program for a small bottle filling line: a conveyor brings a bottle in, it gets filled, capped,
+dropped into a case and counted. I wrote it in IEC 61131-3 Structured Text because I'm learning PLC
+programming and wanted something bigger than a start/stop motor circuit. Since I don't have a PLC at home,
+the same logic also comes as a Python simulator, so you can run the line and break it on purpose from a terminal.
 
 ```
- t =  19.99 s   ADIM: DAMLAMA        URETIM: 1/6   TANK:  48.0
+ t =  19.99 s   STEP: DRIP          PRODUCED: 1/6   TANK:  48.0
 
-                             |                         S
+                             |                          S
                              ^
-   ============================D=========================== [KOLI]
+   =========================F============================== [CASE]
 
- Lambalar: CALISIYOR[Y]  ALARM[.]  KOLI DOLU[.]  KORNA[.]
- Cikislar: Konveyor=0 Valf=0 KapakAsagi=0
+ Lamps:   RUNNING[G]  ALARM[.]  CASE FULL[.]  HORN[.]
+ Outputs: Conveyor=0 Valve=0 CapperDown=0
 ```
 
-## Hat ne yapıyor?
+## How the line works
 
-1. **SİŞE GETİR:** Konveyör girişteki şişeyi dolum istasyonuna taşır.
-2. **DOLUM:** Valf açılır, seviye sensörü "doldu" deyince kapanır.
-3. **DAMLAMA:** 0.5 sn bekler (valfin ucundaki damlalar şişeye düşsün).
-4. **KAPAK İN → BASKI → KALK:** Pnömatik silindir kapağı bastırır, 0.7 sn tutar, kalkar.
-5. **ÇIKIŞ → KOLİYE AKTAR:** Konveyör şişeyi çıkış sensöründen geçirip koliye düşürür.
-6. **SAY:** Sayıcı bir artar. 6 şişede **koli dolu** lambası yanar, operatör onaylayana kadar hat bekler.
+1. **Infeed:** the conveyor carries the bottle to the filling station.
+2. **Fill:** the valve opens and closes when the level sensor says the bottle is full.
+3. **Drip:** half a second of waiting so the last drops from the nozzle land in the bottle.
+4. **Cap:** a pneumatic cylinder presses the cap on, holds it for 0.7 s and goes back up.
+5. **Outfeed:** the conveyor moves the bottle past the outfeed sensor and it drops into the case.
+6. **Count:** after 6 bottles the "case full" lamp comes on and the line waits for the operator.
 
-## Güvenlik ve alarmlar
+The whole thing is a step chain (0, 10, 20 … 90). Each step waits for one thing only, which made the logic
+much easier to reason about and lets the HMI show exactly where the line is stuck. The diagram is in
+[docs/step-diagram.md](docs/step-diagram.md).
 
-| Kod | Alarm | Nasıl algılanır |
+## Alarms
+
+| Code | Alarm | How it's detected |
 |---|---|---|
-| 1 | Acil stop | NC butondan sinyal kesildi (kablo kopsa da durur) |
-| 2 | Dolum zaman aşımı | 8 sn'de şişe dolmadı → seviye sensörü bozuk veya valf tıkalı |
-| 3 | Kapak silindiri hatası | Silindir 2 sn'de uç sensörüne varmadı → hava yok / sıkıştı |
-| 4 | Tank boş | Dolum sırasında tank sensörü boş dedi |
-| 5 | Şişe sıkıştı | Konveyör 6 sn çalıştığı hâlde şişe çıkışa varmadı |
+| 1 | Emergency stop | Signal from the NC button is lost (so a broken wire also stops the line) |
+| 2 | Fill timeout | Bottle not full after 8 s: level sensor broken or valve blocked |
+| 3 | Capper cylinder fault | Cylinder didn't reach its end sensor in 2 s: no air or jammed |
+| 4 | Tank empty | Tank sensor reports empty during filling |
+| 5 | Bottle jam | Conveyor ran for 6 s and the bottle never reached the outfeed |
 
-Alarmda bütün çıkışlar kapanır, kırmızı lamba yanıp söner, korna 3 sn öter. Sebep ortadan kalkınca
-**RESET** ile temizlenir, **START** ile devam edilir (yarım kalan şişe istasyondaysa oradan devam eder).
+On an alarm every output switches off, the red lamp flashes and the horn sounds for 3 seconds. Once the cause
+is gone, **RESET** clears it and **START** carries on, including a half-filled bottle still at the station.
 
-**STOP** çevrimi yarıda kesmez: elindeki şişeyi bitirip bekleme adımında durur (gerçek hatlarda da böyledir,
-yarım dolmuş şişe bırakmamak için). Anında durdurmak için acil stop kullanılır.
+**STOP** doesn't cut a cycle in half. The line finishes the bottle it's working on and stops at the idle step,
+so it never leaves a half-filled bottle behind. The emergency stop is there for stopping right away.
 
-**Manuel mod** (bakım): konveyör, valf ve kapak tek tek butonla sürülür, ama kilitlemeler devam eder:
-kapak aşağıdayken bant dönmez, şişe yokken valf açılmaz, bant dönerken kapak inmez.
+In **manual mode** the conveyor, valve and capper can be driven one by one for maintenance, but the interlocks
+stay on: the belt won't move with the capper down, the valve won't open without a bottle, and the capper won't
+come down while the belt is moving.
 
-## Klasörler
+## Running the simulator
 
-```
-st/
-├── DolumHatti.st     → ana program (adım zinciri, alarmlar, çıkışlar)
-└── FB_Silindir.st    → uç sensörlü silindir fonksiyon bloğu (hata izlemeli)
-simulator/
-├── iec.py            → TON, R_TRIG, CTU bloklarının Python karşılığı
-├── dolum_hatti.py    → ST programının satır satır Python karşılığı
-├── tesis.py          → fiziksel model: bant, şişeler, valf, silindir, tank
-├── senaryolar.py     → hazır senaryolar (normal üretim ve 6 arıza)
-└── calistir.py       → canlı terminal görünümü
-tests/test_hat.py     → 12 otomatik test
-docs/
-├── io-listesi.md     → bütün giriş/çıkışlar ve adresleri
-├── adim-diyagrami.md → GRAFCET (adım-geçiş) diyagramı ve ladder karşılığı
-└── openplc-codesys.md → ST kodunu gerçek PLC ortamına yükleme
-```
-
-## Simülatörü çalıştırma
-
-Python 3.9+ yeterli, ek kütüphane gerekmez.
+Python 3.9+ is enough, no extra libraries needed.
 
 ```bash
-python -m simulator.calistir --liste           # senaryoları göster
-python -m simulator.calistir normal            # normal üretim, canlı
-python -m simulator.calistir acil_stop --hiz 4 # 4 kat hızlı
-python -m simulator.calistir tank_bos --sessiz # sadece olay günlüğü
+python -m simulator.run --list            # list scenarios
+python -m simulator.run normal            # normal production, live view
+python -m simulator.run estop --speed 4   # 4x faster
+python -m simulator.run tank_empty --quiet  # event log only
 ```
 
-| Senaryo | Ne olur |
+| Scenario | What happens |
 |---|---|
-| `normal` | 8 şişe üretilir, 6'da koli dolar, operatör onaylar, STOP ile çevrim sonunda durur |
-| `acil_stop` | Dolum sırasında acil stop, sonra RESET + START ile kaldığı yerden devam |
-| `kapak_sikisti` | Silindir havasız kalır → alarm 3, bakım + RESET |
-| `seviye_sensoru` | Sensör bozuk, şişe dolmuyor görünür → 8 sn sonra alarm 2 |
-| `bant_sikisti` | Bant mekanik sıkışır → alarm 5 |
-| `tank_bos` | Tank ikinci şişede biter → alarm 4 |
-| `manuel` | Bakım modu ve kilitleme denemesi |
+| `normal` | 8 bottles, the case fills at 6, the operator acknowledges, STOP ends at the end of the cycle |
+| `estop` | E-stop during filling, then RESET + START picks up where it left off |
+| `capper_jam` | The cylinder loses air: alarm 3, then maintenance + RESET |
+| `level_sensor` | Broken sensor, the bottle never reads full: alarm 2 after 8 s |
+| `belt_jam` | The belt jams mechanically: alarm 5 |
+| `tank_empty` | The tank runs dry on the second bottle: alarm 4 |
+| `manual` | Maintenance mode and an attempt to break the interlocks |
 
-Kendi senaryonu `simulator/senaryolar.py`'ye ekleyebilirsin.
+You can add your own scenarios in `simulator/scenarios.py`.
 
-## Testler
+To load the ST code into OpenPLC or CODESYS, see [docs/openplc-codesys.md](docs/openplc-codesys.md).
+The full I/O list with addresses is in [docs/io-list.md](docs/io-list.md).
+
+## The tricky parts
+
+- **Counting each bottle exactly once.** My first idea was to count when the outfeed sensor turns on, but the
+  counter and the step change have to agree on the same scan. I ended up raising a one-scan pulse when the
+  bottle *leaves* the sensor and feeding that into the CTU, and clearing the count the same way when the case
+  is acknowledged.
+- **Resuming after an alarm.** After an e-stop in the middle of filling, the bottle is still under the valve.
+  The idle step accepts either a bottle at the infeed or one already at the filler, so the line finishes that
+  bottle instead of skipping it.
+- **Keeping ST and Python identical.** The real program is the ST code in `st/`. `simulator/filling_line.py` is
+  a line-by-line copy of it so it can run on a PC. If you change one, change the other and run the tests.
+
+## Tests
 
 ```bash
 pip install pytest
 python -m pytest -v
 ```
 
-Testler; zamanlayıcı ve sayıcı davranışını, 8 şişenin hepsinin dolu ve kapaklı çıktığını,
-hiçbir şişenin taşmadığını, her alarmın doğru sürede geldiğini ve manuel moddaki kilitlemeleri kontrol eder.
+12 tests check the timer and counter blocks, that all 8 bottles come out full and capped, that nothing
+overflows, that each alarm fires at the right time and that the manual interlocks hold. So far the logic has
+been tested in this simulator only; the ST code hasn't been through a PLC compiler yet.
 
-## ST ile Python neden ayrı?
+## What's next
 
-PLC programın asıl hali `st/` klasöründeki ST kodu. Python dosyası onun aynısı, sadece bilgisayarda
-çalışabilsin diye çevrildi. **ST'de bir şey değiştirirsen `simulator/dolum_hatti.py`'de de değiştir**,
-sonra testleri çalıştır: değişikliğin bir şeyi bozup bozmadığını hemen görürsün.
+A small HMI screen in OpenPLC or CODESYS Visualization, a second filling head to double the output,
+and a ladder version of the same program to compare the two.
 
-ST kodu bir PLC derleyicisinde derlenmedi. OpenPLC veya CODESYS'e yüklerken hata çıkarsa
-`docs/openplc-codesys.md`'deki notlara bak.
+---
+*This is a study project. I wrote it together with Claude, an AI assistant, and I'm using it to learn how
+each part works.*

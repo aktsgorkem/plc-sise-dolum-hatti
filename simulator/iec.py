@@ -1,57 +1,57 @@
-"""IEC 61131-3 standart fonksiyon bloklarının Python karşılıkları.
+"""Python equivalents of the IEC 61131-3 standard function blocks.
 
-PLC'deki gibi her tarama (scan) bir kez çağrılırlar. Zaman, simülasyonun
-sanal saatinden (saniye) gelir; böylece testler gerçek zamanı beklemez.
+Like on a PLC, they are called once per scan. Time comes from the simulation's
+virtual clock (seconds), so tests don't have to wait in real time.
 """
 
 
 class TON:
-    """Çekmede gecikmeli zamanlayıcı: IN TRUE olduktan PT saniye sonra Q TRUE."""
+    """On-delay timer: Q goes TRUE PT seconds after IN goes TRUE."""
 
     def __init__(self):
         self.Q = False
         self.ET = 0.0
-        self._baslangic = None
+        self._start = None
 
-    def __call__(self, IN: bool, PT: float, simdi: float):
+    def __call__(self, IN: bool, PT: float, now: float):
         if IN:
-            if self._baslangic is None:
-                self._baslangic = simdi
-            self.ET = min(simdi - self._baslangic, PT)
+            if self._start is None:
+                self._start = now
+            self.ET = min(now - self._start, PT)
             self.Q = self.ET >= PT
         else:
-            self._baslangic = None
+            self._start = None
             self.ET = 0.0
             self.Q = False
         return self.Q
 
 
 class R_TRIG:
-    """Yükselen kenar: CLK FALSE→TRUE geçtiği taramada Q bir kez TRUE."""
+    """Rising edge: Q is TRUE for exactly one scan when CLK goes FALSE→TRUE."""
 
     def __init__(self):
         self.Q = False
-        self._onceki = False
+        self._prev = False
 
     def __call__(self, CLK: bool):
-        self.Q = CLK and not self._onceki
-        self._onceki = CLK
+        self.Q = CLK and not self._prev
+        self._prev = CLK
         return self.Q
 
 
 class CTU:
-    """Yukarı sayıcı: CU'nun her yükselen kenarında CV bir artar, CV >= PV ise Q TRUE."""
+    """Up counter: CV increases on each rising edge of CU, Q is TRUE when CV >= PV."""
 
     def __init__(self):
         self.CV = 0
         self.Q = False
-        self._onceki = False
+        self._prev = False
 
     def __call__(self, CU: bool, RESET: bool, PV: int):
         if RESET:
             self.CV = 0
-        elif CU and not self._onceki:
+        elif CU and not self._prev:
             self.CV += 1
-        self._onceki = CU
+        self._prev = CU
         self.Q = self.CV >= PV
         return self.Q
